@@ -1,0 +1,8 @@
+Ragdoll-Stadt - Android-App
+
+APK bauen am PC: Ordner in Android Studio oeffnen, dann Build > Build APK.
+Ohne PC: Projekt (inkl. Ordner .github) in ein GitHub-Repository laden.
+Unter "Actions" baut "APK bauen" die APK; dort herunterladen, entpacken, installieren.
+
+Steuerung: Tippen = schiessen, Wischen = Kamera, Hand = Figuren ziehen,
+Gefuehle = Figur antippen.
