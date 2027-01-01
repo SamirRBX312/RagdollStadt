@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GuardScan Free – Moderner Sicherheits- & Datei-Scanner</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono für Logs/Hashes -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cyber: {
+                            bg: '#060a14',
+                            surface: '#0d1424',
+                            card: '#111b30',
+                            border: '#1e2c4a',
+                            accent: '#00e5a0',
+                            cyan: '#06b6d4',
+                            warn: '#f59e0b',
+                            danger: '#ef4444'
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'radar': 'spin 4s linear infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #060a14;
+            color: #e2e8f0;
+            background-image: 
+                radial-gradient(circle at 15% 10%, rgba(6, 182, 212, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 85% 90%, rgba(0, 229, 160, 0.06) 0%, transparent 40%);
+            min-height: 100vh;
+        }
+        /* Custom Scrollbar für Terminal-Log */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b1120;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e2c4a;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+        .glass-card {
+            background: rgba(17, 27, 48, 0.78);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(30, 44, 74, 0.9);
+        }
+        .glow-green {
+            box-shadow: 0 0 25px -5px rgba(0, 229, 160, 0.28);
+        }
+        .glow-red {
+            box-shadow: 0 0 25px -5px rgba(239, 68, 68, 0.35);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 25px -5px rgba(6, 182, 212, 0.25);
+        }
+        /* Animierter Scan-Balken */
+        .progress-stripe {
+            background-image: linear-gradient(
+                45deg,
+                rgba(255, 255, 255, 0.15) 25%,
+                transparent 25%,
+                transparent 50%,
+                rgba(255, 255, 255, 0.15) 50%,
+                rgba(255, 255, 255, 0.15) 75%,
+                transparent 75%,
+                transparent
+            );
+            background-size: 1rem 1rem;
+            animation: moveStripes 1s linear infinite;
+        }
+        @keyframes moveStripes {
+            0% { background-position: 1rem 0; }
+            100% { background-position: 0 0; }
+        }
+        /* Radar Ping */
+        .radar-sweep {
+            background: conic-gradient(from 0deg, transparent 70%, rgba(0, 229, 160, 0.35) 100%);
+        }
+        .radar-sweep-danger {
+            background: conic-gradient(from 0deg, transparent 70%, rgba(239, 68, 68, 0.45) 100%);
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-cyber-accent selection:text-slate-950 flex flex-col">
+
+    <!-- Dezenter Transparenz-Hinweis-Banner oben -->
+    <div class="bg-slate-900/90 border-b border-cyber-border px-4 py-2 text-xs sm:text-sm">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-slate-300">
+                <i data-lucide="info" class="w-4 h-4 text-cyber-cyan shrink-0"></i>
+                <span>
+                    <strong class="text-white">Browser-Sandbox-Hinweis:</strong> Web-Apps haben keinen direkten Zugriff auf Ihr Betriebssystem. Nutzen Sie den <span class="text-cyber-accent font-medium">Datei-Scan</span> für echte lokale SHA-256-Hash- & Metadaten-Checks oder die <span class="text-cyber-cyan font-medium">System-Simulation</span>.
+                </span>
+            </div>
+            <button onclick="openInfoModal()" class="text-cyber-cyan hover:text-cyber-accent font-medium underline underline-offset-2 transition whitespace-nowrap">
+                Mehr erfahren & Empfehlungen
+            </button>
+        </div>
+    </div>
+
+    <!-- Header / Navigation -->
+    <header class="sticky top-0 z-30 glass-card border-b border-cyber-border">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Logo -->
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('dashboard')">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyber-accent to-cyber-cyan flex items-center justify-center shadow-lg glow-green">
+                    <i data-lucide="shield-check" class="w-6 h-6 text-slate-950 stroke-[2.5]"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white leading-none">
+                        GuardScan <span class="text-cyber-accent font-extrabold">Free</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 mt-0.5 font-mono">v4.2 • Engine: WebCrypto Local</p>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs (Desktop) -->
+            <nav class="hidden md:flex items-center gap-1 bg-slate-950/60 p-1 rounded-xl border border-cyber-border">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 bg-cyber-card text-white shadow">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4 text-cyber-accent"></i> Übersicht
+                </button>
+                <button onclick="switchTab('scan')" data-tab="scan" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 text-slate-400 hover:text-white">
+                    <i data-lucide="scan-search" class="w-4 h-4"></i> Scanner
+                </button>
+                <button onclick="switchTab('quarantine')" data-tab="quarantine" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 text-slate-400 hover:text-white relative">
+                    <i data-lucide="shield-alert" class="w-4 h-4"></i> Quarantäne
+                    <span id="quarantine-badge" class="hidden absolute -top-1 -right-1 bg-cyber-danger text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">0</span>
+                </button>
+                <button onclick="switchTab('history')" data-tab="history" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 text-slate-400 hover:text-white">
+                    <i data-lucide="history" class="w-4 h-4"></i> Verlauf
+                </button>
+            </nav>
+
+            <!-- Rechte Aktionen -->
+            <div class="flex items-center gap-3">
+                <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-cyber-accent text-xs font-medium" id="header-status-pill">
+                    <span class="w-2 h-2 rounded-full bg-cyber-accent animate-pulse"></span>
+                    <span>Schutz bereit</span>
+                </div>
+                <button onclick="openInfoModal()" title="Sicherheitshinweis" class="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition">
+                    <i data-lucide="help-circle" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Navigation -->
+        <div class="md:hidden flex items-center justify-around border-t border-cyber-border bg-slate-950/80 px-2 py-1.5">
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-cyber-accent text-[11px] font-medium">
+                <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Übersicht
+            </button>
+            <button onclick="switchTab('scan')" data-tab="scan" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-slate-400 text-[11px] font-medium">
+                <i data-lucide="scan-search" class="w-4 h-4"></i> Scanner
+            </button>
+            <button onclick="switchTab('quarantine')" data-tab="quarantine" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-slate-400 text-[11px] font-medium relative">
+                <i data-lucide="shield-alert" class="w-4 h-4"></i> Quarantäne
+                <span id="quarantine-badge-mob" class="hidden absolute top-0 right-1 bg-cyber-danger text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">0</span>
+            </button>
+            <button onclick="switchTab('history')" data-tab="history" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-slate-400 text-[11px] font-medium">
+                <i data-lucide="history" class="w-4 h-4"></i> Verlauf
+            </button>
+        </div>
+    </header>
+
+    <!-- Hauptinhalt -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- ===================== TAB 1: DASHBOARD ===================== -->
+        <section id="tab-dashboard" class="space-y-6">
+            <!-- Hero Status Card -->
+            <div id="hero-status-card" class="glass-card rounded-2xl p-6 sm:p-8 glow-green transition-all duration-500 relative overflow-hidden">
+                <div class="flex flex-col lg:flex-row items-center justify-between gap-8 relative z-10">
+                    <div class="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+                        <!-- Animiertes Schild-Symbol -->
+                        <div class="relative w-28 h-28 flex items-center justify-center shrink-0">
+                            <div id="hero-ring" class="absolute inset-0 rounded-full border-2 border-cyber-accent/30 animate-ping opacity-20"></div>
+                            <div id="hero-radar" class="absolute inset-1 rounded-full border border-cyber-accent/40 radar-sweep animate-radar"></div>
+                            <div id="hero-icon-bg" class="relative w-20 h-20 rounded-full bg-emerald-500/15 border border-cyber-accent/50 flex items-center justify-center">
+                                <i id="hero-icon" data-lucide="shield-check" class="w-10 h-10 text-cyber-accent"></i>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700 text-xs font-mono text-slate-300 mb-2">
+                                <i data-lucide="database" class="w-3.5 h-3.5 text-cyber-cyan"></i>
+                                Signaturen: <span class="text-white">2027.01.01 (WebCrypto)</span>
+                            </div>
+                            <h2 id="hero-title" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                                Systemstatus: Geschützt
+                            </h2>
+                            <p id="hero-subtitle" class="text-slate-400 mt-1.5 max-w-xl text-sm sm:text-base">
+                                Keine aktiven Bedrohungen in der letzten Prüfung erkannt. Starten Sie einen Schnellscan oder prüfen Sie einzelne Dateien lokal auf SHA-256-Signaturen.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Schnellstart-Buttons -->
+                    <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto shrink-0">
+                        <button onclick="startQuickScanFromDashboard()" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-cyber-accent to-emerald-400 hover:from-emerald-400 hover:to-cyber-accent text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 transition transform hover:-translate-y-0.5 flex items-center justify-center gap-2">
+                            <i data-lucide="zap" class="w-4 h-4 fill-slate-950"></i> Schnellscan starten
+                        </button>
+                        <button onclick="openFileScanFromDashboard()" class="px-5 py-3.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-600 transition flex items-center justify-center gap-2">
+                            <i data-lucide="file-search" class="w-4 h-4 text-cyber-cyan"></i> Datei prüfen
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Echtzeitschutz-Toggles (Demo) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Toggle 1 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-slate-600 transition">
+                    <div class="flex items-start justify-between">
+                        <div class="p-2.5 rounded-xl bg-emerald-500/10 text-cyber-accent">
+                            <i data-lucide="activity" class="w-5 h-5"></i>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked class="sr-only peer" onchange="toggleProtection(this, 'Echtzeitschutz')">
+                            <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyber-accent"></div>
+                        </label>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-white text-sm">Echtzeitschutz (Demo)</h3>
+                        <p class="text-xs text-slate-400 mt-1">Überwacht simulierte Prozesse im Browser-Dashboard.</p>
+                    </div>
+                </div>
+
+                <!-- Toggle 2 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-slate-600 transition">
+                    <div class="flex items-start justify-between">
+                        <div class="p-2.5 rounded-xl bg-cyan-500/10 text-cyber-cyan">
+                            <i data-lucide="globe" class="w-5 h-5"></i>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked class="sr-only peer" onchange="toggleProtection(this, 'Web- & Phishing-Schutz')">
+                            <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyber-cyan"></div>
+                        </label>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-white text-sm">Web- & Phishing-Schutz</h3>
+                        <p class="text-xs text-slate-400 mt-1">Heuristik-Simulation für schädliche Skripte.</p>
+                    </div>
+                </div>
+
+                <!-- Toggle 3 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-slate-600 transition">
+                    <div class="flex items-start justify-between">
+                        <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-400">
+                            <i data-lucide="lock" class="w-5 h-5"></i>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked class="sr-only peer" onchange="toggleProtection(this, 'Ransomware-Schild')">
+                            <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"></div>
+                        </label>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-white text-sm">Ransomware-Schild</h3>
+                        <p class="text-xs text-slate-400 mt-1">Erkennung verdächtiger Dateiendungen (.locked, .exe).</p>
+                    </div>
+                </div>
+
+                <!-- Toggle 4 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-slate-600 transition">
+                    <div class="flex items-start justify-between">
+                        <div class="p-2.5 rounded-xl bg-amber-500/10 text-cyber-warn">
+                            <i data-lucide="cpu" class="w-5 h-5"></i>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked class="sr-only peer" onchange="toggleProtection(this, 'SHA-256 Hash-Engine')">
+                            <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyber-warn"></div>
+                        </label>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-white text-sm">SHA-256 Hash-Engine</h3>
+                        <p class="text-xs text-slate-400 mt-1">Berechnet echte Datei-Fingerabdrücke im Browser.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Untere Reihe: Scan-Modi & Sicherheitstipps -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Schnellauswahl Scan-Modi -->
+                <div class="lg:col-span-2 glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="layers" class="w-5 h-5 text-cyber-cyan"></i> Verfügbare Scan-Modi
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div onclick="switchTab('scan'); selectScanMode('quick');" class="cursor-pointer p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-cyber-accent transition group">
+                            <div class="w-10 h-10 rounded-lg bg-emerald-500/10 text-cyber-accent flex items-center justify-center mb-3 group-hover:scale-110 transition">
+                                <i data-lucide="zap" class="w-5 h-5"></i>
+                            </div>
+                            <h4 class="font-semibold text-white text-sm">Schnellscan</h4>
+                            <p class="text-xs text-slate-400 mt-1">Prüft simulierte Systembereiche, Autostart & Temp-Ordner (~10 Sek).</p>
+                        </div>
+                        <div onclick="switchTab('scan'); selectScanMode('full');" class="cursor-pointer p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-cyber-cyan transition group">
+                            <div class="w-10 h-10 rounded-lg bg-cyan-500/10 text-cyber-cyan flex items-center justify-center mb-3 group-hover:scale-110 transition">
+                                <i data-lucide="hard-drive" class="w-5 h-5"></i>
+                            </div>
+                            <h4 class="font-semibold text-white text-sm">Vollständiger Scan</h4>
+                            <p class="text-xs text-slate-400 mt-1">Tiefenprüfung aller simulierten Laufwerke & Archive (~20 Sek).</p>
+                        </div>
+                        <div onclick="switchTab('scan'); selectScanMode('file');" class="cursor-pointer p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-purple-400 transition group">
+                            <div class="w-10 h-10 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center mb-3 group-hover:scale-110 transition">
+                                <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                            </div>
+                            <h4 class="font-semibold text-white text-sm">Datei-Scan (Echt)</h4>
+                            <p class="text-xs text-slate-400 mt-1">Lokale SHA-256-Hash-, Typ- & Risiko-Prüfung ohne Upload.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gerätesicherheitstipps -->
+                <div class="glass-card rounded-2xl p-6">
+                    <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                        <i data-lucide="lightbulb" class="w-5 h-5 text-cyber-warn"></i> Sicherheitstipps
+                    </h3>
+                    <ul class="space-y-3 text-xs sm:text-sm text-slate-300">
+                        <li class="flex items-start gap-2.5">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-cyber-accent shrink-0 mt-0.5"></i>
+                            <span>Halten Sie <strong>Windows Defender</strong> oder <strong>XProtect (macOS)</strong> stets aktuell.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-cyber-accent shrink-0 mt-0.5"></i>
+                            <span>Öffnen Sie niemals unerwartete <code>.exe</code>-, <code>.bat</code>- oder <code>.scr</code>-Anhänge.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-cyber-accent shrink-0 mt-0.5"></i>
+                            <span>Aktivieren Sie <strong>Zwei-Faktor-Authentifizierung (2FA)</strong> für wichtige Konten.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-cyber-accent shrink-0 mt-0.5"></i>
+                            <span>Erstellen Sie regelmäßige Backups auf externen Laufwerken.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================== TAB 2: SCANNER ===================== -->
+        <section id="tab-scan" class="hidden space-y-6">
+            <!-- Modus-Auswahl -->
+            <div class="glass-card rounded-2xl p-4 sm:p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-cyber-border">
+                    <div>
+                        <h2 class="text-xl font-bold text-white">Sicherheits-Scanner</h2>
+                        <p class="text-xs sm:text-sm text-slate-400">Wählen Sie eine System-Simulation oder prüfen Sie echte Dateien lokal im Browser.</p>
+                    </div>
+                    <!-- Demo-Bedrohung Toggle -->
+                    <label class="inline-flex items-center gap-2.5 cursor-pointer bg-slate-900/90 px-3.5 py-2 rounded-xl border border-slate-700 text-xs text-slate-300">
+                        <input type="checkbox" id="simulate-threats-toggle" class="accent-cyber-danger w-4 h-4 rounded">
+                        <span>Demo-Funde simulieren</span>
+                    </label>
+                </div>
+
+                <!-- 3 Modus Tabs -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+                    <button onclick="selectScanMode('quick')" id="mode-quick" class="scan-mode-btn p-4 rounded-xl border-2 border-cyber-accent bg-emerald-500/10 text-left transition">
+                        <div class="flex items-center gap-2 text-white font-semibold text-sm">
+                            <i data-lucide="zap" class="w-4 h-4 text-cyber-accent"></i> Schnellscan
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">Kritische Systembereiche (Simulation)</p>
+                    </button>
+                    <button onclick="selectScanMode('full')" id="mode-full" class="scan-mode-btn p-4 rounded-xl border border-slate-700 bg-slate-900/60 hover:border-slate-500 text-left transition">
+                        <div class="flex items-center gap-2 text-white font-semibold text-sm">
+                            <i data-lucide="hard-drive" class="w-4 h-4 text-cyber-cyan"></i> Vollständiger Scan
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">Alle Laufwerke & Speicher (Simulation)</p>
+                    </button>
+                    <button onclick="selectScanMode('file')" id="mode-file" class="scan-mode-btn p-4 rounded-xl border border-slate-700 bg-slate-900/60 hover:border-slate-500 text-left transition">
+                        <div class="flex items-center gap-2 text-white font-semibold text-sm">
+                            <i data-lucide="file-search" class="w-4 h-4 text-purple-400"></i> Benutzerdefinierter Datei-Scan
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">Echter lokaler SHA-256 & Metadaten-Check</p>
+                    </button>
+                </div>
+
+                <!-- Drag & Drop Zone für echten Datei-Scan -->
+                <div id="file-drop-container" class="hidden mt-6">
+                    <div id="drop-zone" class="border-2 border-dashed border-slate-600 hover:border-cyber-cyan rounded-2xl p-8 sm:p-10 text-center bg-slate-900/50 transition cursor-pointer">
+                        <input type="file" id="file-input" class="hidden" multiple>
+                        <div class="w-16 h-16 mx-auto rounded-2xl bg-cyan-500/10 text-cyber-cyan flex items-center justify-center mb-4">
+                            <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="text-lg font-bold text-white">Dateien hier ablegen oder klicken</h3>
+                        <p class="text-sm text-slate-400 mt-1 max-w-md mx-auto">
+                            Ihre Dateien verlassen <strong>niemals</strong> Ihren Computer. Die Prüfung (Dateityp, Größe, SHA-256-Hash & verdächtige Endungen) erfolgt zu 100 % lokal im Browser.
+                        </p>
+                        <div class="mt-4 flex flex-wrap justify-center gap-2 text-[11px] font-mono text-slate-500">
+                            <span class="px-2 py-1 rounded bg-slate-800">.exe</span>
+                            <span class="px-2 py-1 rounded bg-slate-800">.pdf</span>
+                            <span class="px-2 py-1 rounded bg-slate-800">.zip</span>
+                            <span class="px-2 py-1 rounded bg-slate-800">.js</span>
+                            <span class="px-2 py-1 rounded bg-slate-800">.docx</span>
+                            <span class="px-2 py-1 rounded bg-slate-800">alle Formate</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Start / Stop Controls für Simulation -->
+                <div id="sim-controls" class="mt-6 flex flex-wrap items-center justify-between gap-4">
+                    <p class="text-xs text-slate-400">
+                        <span class="inline-block w-2 h-2 rounded-full bg-cyber-cyan mr-1.5"></span>
+                        Hinweis: Dies ist eine realistische System-Scan-Simulation für Demonstrationszwecke.
+                    </p>
+                    <div class="flex items-center gap-3">
+                        <button id="btn-stop-scan" onclick="stopScan()" class="hidden px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-600 transition flex items-center gap-2">
+                            <i data-lucide="square" class="w-4 h-4 fill-slate-200"></i> Abbrechen
+                        </button>
+                        <button id="btn-start-scan" onclick="startSimulatedScan()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyber-accent to-cyber-cyan text-slate-950 font-bold text-sm shadow-lg transition hover:opacity-95 flex items-center gap-2">
+                            <i data-lucide="play" class="w-4 h-4 fill-slate-950"></i> Scan jetzt starten
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aktiver Scan-Fortschritt & Metriken -->
+            <div id="scan-progress-panel" class="hidden glass-card rounded-2xl p-6 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyber-cyan">
+                            <i id="scan-spinner-icon" data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+                        </div>
+                        <div>
+                            <h3 id="scan-status-heading" class="font-bold text-white">Prüfung läuft...</h3>
+                            <p id="scan-current-item" class="text-xs font-mono text-slate-400 truncate max-w-xs sm:max-w-lg">Initialisiere Engine...</p>
+                        </div>
+                    </div>
+                    <span id="scan-percentage" class="text-2xl font-extrabold font-mono text-cyber-accent">0%</span>
+                </div>
+
+                <!-- Fortschrittsbalken -->
+                <div class="w-full h-3.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+                    <div id="scan-progress-bar" class="h-full bg-gradient-to-r from-cyber-cyan to-cyber-accent progress-stripe transition-all duration-300" style="width: 0%"></div>
+                </div>
+
+                <!-- Zähler -->
+                <div class="grid grid-cols-3 gap-4">
+                    <div class="bg-slate-900/70 rounded-xl p-3.5 border border-slate-800">
+                        <p class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Gescannte Objekte</p>
+                        <p id="stat-scanned" class="text-xl sm:text-2xl font-bold font-mono text-white mt-1">0</p>
+                    </div>
+                    <div class="bg-slate-900/70 rounded-xl p-3.5 border border-slate-800">
+                        <p class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Funde / Risiken</p>
+                        <p id="stat-threats" class="text-xl sm:text-2xl font-bold font-mono text-cyber-accent mt-1">0</p>
+                    </div>
+                    <div class="bg-slate-900/70 rounded-xl p-3.5 border border-slate-800">
+                        <p class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Dauer</p>
+                        <p id="stat-duration" class="text-xl sm:text-2xl font-bold font-mono text-cyber-cyan mt-1">00:00</p>
+                    </div>
+                </div>
+
+                <!-- Live-Log Terminal -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-mono text-slate-400 flex items-center gap-1.5">
+                            <i data-lucide="terminal" class="w-3.5 h-3.5"></i> Live-Scan-Protokoll
+                        </span>
+                        <button onclick="document.getElementById('scan-log').innerHTML = ''" class="text-[11px] text-slate-500 hover:text-slate-300">Log leeren</button>
+                    </div>
+                    <div id="scan-log" class="bg-slate-950 rounded-xl border border-slate-800 p-4 h-48 overflow-y-auto font-mono text-xs space-y-1.5 text-slate-300">
+                        <div class="text-slate-500">[SYSTEM] GuardScan Engine bereit...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ergebnisseite -->
+            <div id="scan-results-panel" class="hidden glass-card rounded-2xl p-6 space-y-5">
+                <!-- Dynamisch befüllt per JS -->
+            </div>
+        </section>
+
+        <!-- ===================== TAB 3: QUARANTÄNE ===================== -->
+        <section id="tab-quarantine" class="hidden space-y-6">
+            <div class="glass-card rounded-2xl p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-cyber-border">
+                    <div>
+                        <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                            <i data-lucide="shield-alert" class="w-5 h-5 text-cyber-warn"></i> Quarantäne-Bereich
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Isolierte Funde aus Ihren Scans. Sie können diese hier dauerhaft entfernen oder wiederherstellen.</p>
+                    </div>
+                    <button onclick="clearAllQuarantine()" id="btn-clear-quarantine" class="hidden px-4 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-cyber-danger border border-red-500/30 text-sm font-semibold transition flex items-center gap-2">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Alle endgültig löschen
+                    </button>
+                </div>
+
+                <div id="quarantine-list" class="mt-6 space-y-3">
+                    <!-- Leer-Zustand -->
+                    <div class="text-center py-12 text-slate-400">
+                        <i data-lucide="shield-check" class="w-12 h-12 mx-auto text-cyber-accent/60 mb-3"></i>
+                        <p class="font-semibold text-white">Quarantäne ist leer</p>
+                        <p class="text-xs mt-1">Es befinden sich aktuell keine isolierten Dateien oder Bedrohungen in der Quarantäne.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================== TAB 4: VERLAUF ===================== -->
+        <section id="tab-history" class="hidden space-y-6">
+            <div class="glass-card rounded-2xl p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-cyber-border">
+                    <div>
+                        <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                            <i data-lucide="history" class="w-5 h-5 text-cyber-cyan"></i> Scan-Verlauf
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Protokoll Ihrer durchgeführten System-Simulationen und lokalen Datei-Checks.</p>
+                    </div>
+                    <button onclick="clearHistory()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition">
+                        Verlauf leeren
+                    </button>
+                </div>
+
+                <div class="mt-4 overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="border-b border-cyber-border text-xs uppercase text-slate-400">
+                                <th class="py-3 px-4 font-semibold">Zeitpunkt</th>
+                                <th class="py-3 px-4 font-semibold">Scan-Modus</th>
+                                <th class="py-3 px-4 font-semibold">Objekte</th>
+                                <th class="py-3 px-4 font-semibold">Dauer</th>
+                                <th class="py-3 px-4 font-semibold">Ergebnis</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody" class="divide-y divide-slate-800/70">
+                            <!-- Dynamisch befüllt -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-cyber-border mt-auto py-5 px-4 text-center text-xs text-slate-500">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <p>© 2027 <strong>GuardScan Free</strong> – Clientseitige Sicherheits- & Datei-Inspektions-Demo.</p>
+            <button onclick="openInfoModal()" class="text-slate-400 hover:text-cyber-cyan transition">
+                Browser-Grenzen & Echte Antivirus-Empfehlungen
+            </button>
+        </div>
+    </footer>
+
+    <!-- Toast Benachrichtigung -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 hidden transform transition-all duration-300 translate-y-4 opacity-0">
+        <div class="glass-card px-4 py-3 rounded-xl border border-slate-700 shadow-2xl flex items-center gap-3 text-sm text-white">
+            <i id="toast-icon" data-lucide="info" class="w-4 h-4 text-cyber-accent"></i>
+            <span id="toast-message">Nachricht</span>
+        </div>
+    </div>
+
+    <!-- Info Modal: Browser-Sicherheit & Echte Empfehlungen -->
+    <div id="info-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="glass-card max-w-xl w-full rounded-2xl border border-slate-700 shadow-2xl overflow-hidden animate-in">
+            <div class="flex items-center justify-between p-5 border-b border-cyber-border bg-slate-900/70">
+                <h3 class="font-bold text-white flex items-center gap-2">
+                    <i data-lucide="shield" class="w-5 h-5 text-cyber-cyan"></i> Über GuardScan Free & Browser-Sicherheit
+                </h3>
+                <button onclick="closeInfoModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 text-sm text-slate-300 max-h-[75vh] overflow-y-auto">
+                <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200/90 text-xs leading-relaxed">
+                    <strong class="text-amber-300 block mb-1">Warum kann eine Website keinen echten Kernel-Antivirus ersetzen?</strong>
+                    Moderne Browser schützen Ihre Privatsphäre durch eine strenge <em>Sandbox</em>. Keine Webseite darf ohne Ihre explizite Erlaubnis auf Ihre Festplatte, Systemprozesse oder den Arbeitsspeicher zugreifen.
+                </div>
+
+                <div>
+                    <h4 class="font-semibold text-white mb-2">Was GuardScan Free tatsächlich leistet:</h4>
+                    <ul class="space-y-1.5 text-xs text-slate-300 list-disc pl-5">
+                        <li><strong>Echter lokaler Datei-Check:</strong> Berechnet per Web Crypto API den echten <code>SHA-256</code>-Hash Ihrer Dateien direkt auf Ihrem Gerät (ohne Upload ins Internet).</li>
+                        <li><strong>Heuristik & Metadaten:</strong> Prüft Dateitypen, Größen und gefährliche Dateiendungen (z. B. <code>.exe</code>, <code>.bat</code>, <code>.vbs</code>, <code>.scr</code>, doppelte Endungen).</li>
+                        <li><strong>System-Scan-Simulation:</strong> Zeigt realistisch, wie ein modernes Antivirus-Dashboard Bedrohungen protokolliert und in Quarantäne verschiebt.</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4 class="font-semibold text-white mb-2">Empfohlene echte & kostenlose Schutzprogramme:</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="font-bold text-white">Microsoft Defender</p>
+                            <p class="text-slate-400 mt-0.5">In Windows 10/11 integriert, sehr guter Echtzeitschutz.</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="font-bold text-white">VirusTotal (Web)</p>
+                            <p class="text-slate-400 mt-0.5">Prüft Datei-Hashes gegen über 70 echte Antivirus-Engines.</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="font-bold text-white">Malwarebytes Free</p>
+                            <p class="text-slate-400 mt-0.5">Ideal als Zweitmeinung für manuelle Malware-Scans.</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="font-bold text-white">Bitdefender Free</p>
+                            <p class="text-slate-400 mt-0.5">Leichtgewichtige kostenlose Alternative für Windows.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="p-4 border-t border-cyber-border bg-slate-900/50 flex justify-end">
+                <button onclick="closeInfoModal()" class="px-5 py-2 rounded-xl bg-cyber-accent text-slate-950 font-bold text-sm hover:opacity-90 transition">
+                    Verstanden
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ======================== ZUSTAND & DATEN ========================
+        let currentScanMode = 'quick';
+        let scanInterval = null;
+        let timerInterval = null;
+        let isScanning = false;
+        let scanStartTime = null;
+        let activeFindings = [];
+
+        // Beispiel-Quarantäne und Verlauf aus localStorage laden
+        let quarantineItems = JSON.parse(localStorage.getItem('guardscan_quarantine') || '[]');
+        let scanHistory = JSON.parse(localStorage.getItem('guardscan_history') || JSON.stringify([
+            {
+                date: 'Heute, 14:22 Uhr',
+                mode: 'Schnellscan (Simulation)',
+                objects: 1428,
+                duration: '00:09',
+                threats: 0
+            },
+            {
+                date: 'Gestern, 19:05 Uhr',
+                mode: 'Datei-Scan (Lokal)',
+                objects: 3,
+                duration: '00:01',
+                threats: 0
+            }
+        ]));
+
+        // Verdächtige Dateiendungen für den echten Datei-Check
+        const RISKY_EXTENSIONS = ['.exe', '.bat', '.cmd', '.vbs', '.js', '.jse', '.ps1', '.scr', '.pif', '.msi', '.dll', '.hta', '.locked'];
+        const MODERATE_EXTENSIONS = ['.zip', '.rar', '.7z', '.iso', '.docm', '.xlsm', '.pdf'];
+
+        // Simulierte Dateipfade für System-Scan
+        const SIM_PATHS = [
+            'C:\\Windows\\System32\\kernel32.dll',
+            'C:\\Windows\\System32\\drivers\\etc\\hosts',
+            'C:\\Users\\Admin\\AppData\\Local\\Temp\\cache_0192.tmp',
+            'C:\\Program Files\\Common Files\\services.exe',
+            'C:\\Windows\\Explorer.exe',
+            'C:\\Users\\Admin\\Downloads\\invoice_2027.pdf',
+            'C:\\ProgramData\\System\\registry_hive.dat',
+            'C:\\Windows\\System32\\svchost.exe',
+            'C:\\Users\\Admin\\AppData\\Roaming\\Browser\\extensions.json',
+            'C:\\Windows\\Fonts\\segoeui.ttf',
+            'C:\\Program Files (x86)\\Updater\\agent.dll',
+            'C:\\Users\\Admin\\Documents\\backup_notes.docx',
+            'C:\\Windows\\Prefetch\\STARTUP.pf',
+            'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run'
+        ];
+
+        const DEMO_THREATS = [
+            {
+                id: 'demo-1',
+                name: 'Trojan.JS.Obfuscator.Demo',
+                path: 'C:\\Users\\Admin\\AppData\\Local\\Temp\\promo_update.js',
+                risk: 'Hoch',
+                type: 'Simulierter Fund',
+                details: 'Verschleiertes Skript-Muster in temporärem Verzeichnis erkannt (Demonstrationsfund).'
+            },
+            {
+                id: 'demo-2',
+                name: 'PUP.Optional.AdBundler.Demo',
+                path: 'C:\\Users\\Admin\\Downloads\\free_codec_installer.exe',
+                risk: 'Mittel',
+                type: 'Simulierter Fund',
+                details: 'Unerwünschtes Adware-Bündel im Installer-Header (Demonstrationsfund).'
+            }
+        ];
+
+        // ======================== INITIALISIERUNG ========================
+        window.onload = () => {
+            lucide.createIcons();
+            updateQuarantineUI();
+            renderHistory();
+            setupDragAndDrop();
+        };
+
+        // ======================== NAVIGATION ========================
+        function switchTab(tabId) {
+            const tabs = ['dashboard', 'scan', 'quarantine', 'history'];
+            tabs.forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabId);
+            });
+
+            // Desktop Nav Buttons
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const isActive = btn.dataset.tab === tabId;
+                btn.classList.toggle('bg-cyber-card', isActive);
+                btn.classList.toggle('text-white', isActive);
+                btn.classList.toggle('shadow', isActive);
+                btn.classList.toggle('text-slate-400', !isActive);
+                const icon = btn.querySelector('svg');
+                if (icon) icon.classList.toggle('text-cyber-accent', isActive);
+            });
+
+            // Mobile Nav Buttons
+            document.querySelectorAll('.nav-btn-mob').forEach(btn => {
+                const isActive = btn.dataset.tab === tabId;
+                btn.classList.toggle('text-cyber-accent', isActive);
+                btn.classList.toggle('text-slate-400', !isActive);
+            });
+        }
+
+        function startQuickScanFromDashboard() {
+            switchTab('scan');
+            selectScanMode('quick');
+            startSimulatedScan();
+        }
+
+        function openFileScanFromDashboard() {
+            switchTab('scan');
+            selectScanMode('file');
+        }
+
+        // ======================== MODAL & TOAST ========================
+        function openInfoModal() {
+            const modal = document.getElementById('info-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeInfoModal() {
+            const modal = document.getElementById('info-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showToast(msg, type = 'info') {
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+            msgEl.textContent = msg;
+
+            iconEl.setAttribute('data-lucide', type === 'danger' ? 'alert-triangle' : type === 'success' ? 'check-circle-2' : 'info');
+            iconEl.className = `w-4 h-4 ${type === 'danger' ? 'text-cyber-danger' : type === 'success' ? 'text-cyber-accent' : 'text-cyber-cyan'}`;
+            lucide.createIcons();
+
+            toast.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-4', 'opacity-0');
+            });
+
+            clearTimeout(window.toastTimeout);
+            window.toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-4', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 3000);
+        }
+
+        function toggleProtection(checkbox, name) {
+            showToast(`${name} wurde ${checkbox.checked ? 'aktiviert' : 'pausiert'} (Demo-Status).`, checkbox.checked ? 'success' : 'info');
+        }
+
+        // ======================== SCAN-MODUS AUSWAHL ========================
+        function selectScanMode(mode) {
+            currentScanMode = mode;
+            const modes = ['quick', 'full', 'file'];
+            modes.forEach(m => {
+                const btn = document.getElementById(`mode-${m}`);
+                if (m === mode) {
+                    btn.className = 'scan-mode-btn p-4 rounded-xl border-2 border-cyber-accent bg-emerald-500/10 text-left transition';
+                } else {
+                    btn.className = 'scan-mode-btn p-4 rounded-xl border border-slate-700 bg-slate-900/60 hover:border-slate-500 text-left transition';
+                }
+            });
+
+            document.getElementById('file-drop-container').classList.toggle('hidden', mode !== 'file');
+            document.getElementById('sim-controls').classList.toggle('hidden', mode === 'file');
+        }
+
+        // ======================== SYSTEM-SCAN SIMULATION ========================
+        function startSimulatedScan() {
+            if (isScanning) return;
+            isScanning = true;
+            activeFindings = [];
+
+            const progressPanel = document.getElementById('scan-progress-panel');
+            const resultsPanel = document.getElementById('scan-results-panel');
+            const logEl = document.getElementById('scan-log');
+            const startBtn = document.getElementById('btn-start-scan');
+            const stopBtn = document.getElementById('btn-stop-scan');
+
+            progressPanel.classList.remove('hidden');
+            resultsPanel.classList.add('hidden');
+            startBtn.classList.add('hidden');
+            stopBtn.classList.remove('hidden');
+
+            logEl.innerHTML = '';
+            appendLog(`[START] ${currentScanMode === 'quick' ? 'Schnellscan' : 'Vollständiger System-Scan'} (Simulation) gestartet...`, 'text-cyber-cyan');
+
+            let progress = 0;
+            let scannedCount = 0;
+            const totalDurationMs = currentScanMode === 'quick' ? 7500 : 12000;
+            const stepMs = 180;
+            const steps = totalDurationMs / stepMs;
+            const increment = 100 / steps;
+            const shouldSimulateThreats = document.getElementById('simulate-threats-toggle').checked;
+
+            scanStartTime = Date.now();
+            updateTimer();
+            timerInterval = setInterval(updateTimer, 500);
+
+            document.getElementById('scan-status-heading').textContent = currentScanMode === 'quick' ? 'Schnellscan läuft...' : 'Vollständige Tiefenprüfung läuft...';
+            document.getElementById('stat-threats').textContent = '0';
+            document.getElementById('stat-threats').className = 'text-xl sm:text-2xl font-bold font-mono text-cyber-accent mt-1';
+
+            scanInterval = setInterval(() => {
+                progress = Math.min(100, progress + increment);
+                scannedCount += currentScanMode === 'quick' ? Math.floor(Math.random() * 45) + 18 : Math.floor(Math.random() * 140) + 60;
+
+                const randomPath = SIM_PATHS[Math.floor(Math.random() * SIM_PATHS.length)];
+                document.getElementById('scan-progress-bar').style.width = `${progress}%`;
+                document.getElementById('scan-percentage').textContent = `${Math.floor(progress)}%`;
+                document.getElementById('stat-scanned').textContent = scannedCount.toLocaleString('de-DE');
+                document.getElementById('scan-current-item').textContent = `Prüfe: ${randomPath}`;
+
+                if (Math.random() > 0.35) {
+                    appendLog(`[OK] ${randomPath}`, 'text-slate-400');
+                }
+
+                // Optionale simulierte Bedrohungen einstreuen
+                if (shouldSimulateThreats && progress > 42 && activeFindings.length === 0) {
+                    activeFindings.push({ ...DEMO_THREATS[0], id: 'sim-' + Date.now() });
+                    appendLog(`[WARNUNG] Verdächtige Signatur gefunden: ${DEMO_THREATS[0].name}`, 'text-cyber-danger font-bold');
+                    updateThreatCounter(activeFindings.length);
+                }
+                if (shouldSimulateThreats && progress > 78 && activeFindings.length === 1) {
+                    activeFindings.push({ ...DEMO_THREATS[1], id: 'sim-' + (Date.now() + 1) });
+                    appendLog(`[WARNUNG] Unerwünschtes Programm erkannt: ${DEMO_THREATS[1].name}`, 'text-cyber-warn font-bold');
+                    updateThreatCounter(activeFindings.length);
+                }
+
+                if (progress >= 100) {
+                    finishScan(scannedCount, currentScanMode === 'quick' ? 'Schnellscan (Simulation)' : 'Vollständiger Scan (Simulation)');
+                }
+            }, stepMs);
+        }
+
+        function stopScan() {
+            if (!isScanning) return;
+            clearInterval(scanInterval);
+            clearInterval(timerInterval);
+            isScanning = false;
+
+            document.getElementById('btn-start-scan').classList.remove('hidden');
+            document.getElementById('btn-stop-scan').classList.add('hidden');
+            document.getElementById('scan-status-heading').textContent = 'Scan abgebrochen';
+            appendLog('[ABBRUCH] Der Scan wurde durch den Benutzer gestoppt.', 'text-amber-400');
+            showToast('Scan wurde abgebrochen.', 'info');
+        }
+
+        function finishScan(scannedCount, modeLabel) {
+            clearInterval(scanInterval);
+            clearInterval(timerInterval);
+            isScanning = false;
+
+            const durationStr = document.getElementById('stat-duration').textContent;
+            document.getElementById('btn-start-scan').classList.remove('hidden');
+            document.getElementById('btn-stop-scan').classList.add('hidden');
+            document.getElementById('scan-status-heading').textContent = 'Prüfung abgeschlossen';
+            document.getElementById('scan-current-item').textContent = 'Alle ausgewählten Bereiche wurden geprüft.';
+            appendLog(`[FERTIG] Scan abgeschlossen. Geprüft: ${scannedCount}, Funde: ${activeFindings.length}.`, 'text-cyber-accent font-bold');
+
+            // Verlauf speichern
+            const now = new Date();
+            const dateStr = `Heute, ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')} Uhr`;
+            scanHistory.unshift({
+                date: dateStr,
+                mode: modeLabel,
+                objects: scannedCount,
+                duration: durationStr,
+                threats: activeFindings.length
+            });
+            localStorage.setItem('guardscan_history', JSON.stringify(scanHistory));
+            renderHistory();
+
+            // Ergebnisseite anzeigen
+            renderResultsPanel(scannedCount, durationStr, activeFindings);
+            updateDashboardHero(activeFindings.length);
+        }
+
+        function updateTimer() {
+            const elapsed = Math.floor((Date.now() - scanStartTime) / 1000);
+            const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+            const secs = String(elapsed % 60).padStart(2, '0');
+            document.getElementById('stat-duration').textContent = `${mins}:${secs}`;
+        }
+
+        function updateThreatCounter(count) {
+            const el = document.getElementById('stat-threats');
+            el.textContent = count;
+            el.className = `text-xl sm:text-2xl font-bold font-mono mt-1 ${count > 0 ? 'text-cyber-danger' : 'text-cyber-accent'}`;
+        }
+
+        function appendLog(text, colorClass = 'text-slate-300') {
+            const logEl = document.getElementById('scan-log');
+            const div = document.createElement('div');
+            div.className = colorClass;
+            div.textContent = text;
+            logEl.appendChild(div);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        // ======================== ECHTER LOKALER DATEI-SCAN (SHA-256) ========================
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('file-input');
+
+            dropZone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) handleRealFiles(e.target.files);
+            });
+
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-cyber-cyan', 'bg-cyan-500/10');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-cyber-cyan', 'bg-cyan-500/10');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-cyber-cyan', 'bg-cyan-500/10');
+                if (e.dataTransfer.files.length > 0) handleRealFiles(e.dataTransfer.files);
+            });
+        }
+
+        async function calculateSHA256(file) {
+            try {
+                const buffer = await file.arrayBuffer();
+                const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+                const hashArray = Array.from(new Uint8Array(hashBuffer));
+                return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+            } catch (err) {
+                return 'Nicht berechenbar (Browser-Limit)';
+            }
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        async function handleRealFiles(fileList) {
+            const files = Array.from(fileList);
+            activeFindings = [];
+
+            const progressPanel = document.getElementById('scan-progress-panel');
+            const resultsPanel = document.getElementById('scan-results-panel');
+            const logEl = document.getElementById('scan-log');
+
+            progressPanel.classList.remove('hidden');
+            resultsPanel.classList.add('hidden');
+            logEl.innerHTML = '';
+
+            scanStartTime = Date.now();
+            document.getElementById('scan-status-heading').textContent = 'Analysiere lokale Dateien...';
+            appendLog(`[LOKAL] Starte SHA-256-Hash- & Metadaten-Analyse für ${files.length} Datei(en)...`, 'text-cyber-cyan');
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const pct = Math.round(((i + 1) / files.length) * 100);
+                document.getElementById('scan-progress-bar').style.width = `${pct}%`;
+                document.getElementById('scan-percentage').textContent = `${pct}%`;
+                document.getElementById('stat-scanned').textContent = i + 1;
+                document.getElementById('scan-current-item').textContent = `Analysiere: ${file.name}`;
+
+                const hash = await calculateSHA256(file);
+                const lowerName = file.name.toLowerCase();
+                const extMatch = RISKY_EXTENSIONS.find(ext => lowerName.endsWith(ext));
+                const modMatch = MODERATE_EXTENSIONS.find(ext => lowerName.endsWith(ext));
+                const hasDoubleExt = /\.[a-z0-9]{2,4}\.(exe|bat|vbs|scr|js)$/i.test(lowerName);
+
+                appendLog(`[HASH] ${file.name} (${formatBytes(file.size)}) -> SHA256: ${hash.slice(0, 18)}...`, 'text-slate-300');
+
+                if (extMatch || hasDoubleExt) {
+                    const risk = hasDoubleExt ? 'Hoch' : 'Mittel';
+                    activeFindings.push({
+                        id: 'file-' + Date.now() + '-' + i,
+                        name: hasDoubleExt ? 'Verdächtige Doppel-Endung' : `Ausführbare/Skript-Datei (${extMatch})`,
+                        path: file.name,
+                        risk,
+                        type: 'Lokale Heuristik',
+                        hash,
+                        size: formatBytes(file.size),
+                        details: hasDoubleExt
+                            ? 'Achtung: Dateien mit doppelter Erweiterung tarnen oft Schadsoftware als Dokument.'
+                            : 'Dateien dieses Typs können Code ausführen. Nur aus absolut vertrauenswürdiger Quelle öffnen.'
+                    });
+                    appendLog(`[WARNUNG] Potenzielles Risiko bei ${file.name} (${risk})`, 'text-cyber-warn font-bold');
+                } else if (modMatch) {
+                    appendLog(`[INFO] ${file.name} ist ein Archiv/Dokument (${modMatch}). Inhalt konnte im Browser nicht tief entpackt werden.`, 'text-cyber-cyan');
+                } else {
+                    appendLog(`[SICHER] ${file.name} weist keine verdächtigen Erweiterungen auf.`, 'text-cyber-accent');
+                }
+            }
+
+            updateThreatCounter(activeFindings.length);
+            updateTimer();
+            finishScan(files.length, 'Datei-Scan (Lokal)');
+        }
+
+        // ======================== ERGEBNISSEITE ========================
+        function renderResultsPanel(scannedCount, durationStr, findings) {
+            const panel = document.getElementById('scan-results-panel');
+            panel.classList.remove('hidden');
+
+            if (findings.length === 0) {
+                panel.innerHTML = `
+                    <div class="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                        <div class="w-16 h-16 rounded-2xl bg-cyber-accent/20 text-cyber-accent flex items-center justify-center shrink-0">
+                            <i data-lucide="shield-check" class="w-9 h-9"></i>
+                        </div>
+                        <div class="text-center sm:text-left">
+                            <h3 class="text-xl font-bold text-white">Keine Bedrohungen gefunden!</h3>
+                            <p class="text-sm text-slate-300 mt-1">
+                                Es wurden <strong>${scannedCount.toLocaleString('de-DE')}</strong> Objekte in <strong>${durationStr}</strong> geprüft. Alle untersuchten Elemente erscheinen sauber.
+                            </p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const itemsHtml = findings.map(item => `
+                    <div id="finding-card-${item.id}" class="p-4 rounded-xl bg-slate-900/90 border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${item.risk === 'Hoch' ? 'bg-red-500/20 text-cyber-danger border border-red-500/30' : 'bg-amber-500/20 text-cyber-warn border border-amber-500/30'}">
+                                    Risiko: ${item.risk}
+                                </span>
+                                <span class="text-xs text-slate-400">${item.type}</span>
+                            </div>
+                            <h4 class="font-bold text-white text-sm sm:text-base">${item.name}</h4>
+                            <p class="text-xs font-mono text-slate-400 truncate">${item.path}</p>
+                            ${item.hash ? `<p class="text-[10px] font-mono text-slate-500 truncate">SHA-256: ${item.hash}</p>` : ''}
+                            <p class="text-xs text-slate-300 pt-1">${item.details}</p>
+                        </div>
+                        <div class="flex sm:flex-col gap-2 shrink-0">
+                            <button onclick="moveToQuarantine('${item.id}')" class="px-4 py-2 rounded-lg bg-cyber-danger hover:bg-red-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                                <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> In Quarantäne
+                            </button>
+                            <button onclick="ignoreFinding('${item.id}')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+                                Ignorieren
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                panel.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-cyber-border">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 rounded-xl bg-red-500/15 text-cyber-danger flex items-center justify-center shrink-0">
+                                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-bold text-white">${findings.length} potenzielle Auffälligkeit(en) gefunden</h3>
+                                <p class="text-xs text-slate-400">Bitte prüfen Sie die Elemente und verschieben Sie unerwünschte Funde in die Quarantäne.</p>
+                            </div>
+                        </div>
+                        <button onclick="quarantineAll()" class="px-4 py-2.5 rounded-xl bg-cyber-danger hover:bg-red-500 text-white text-xs font-bold transition shrink-0">
+                            Alle in Quarantäne verschieben
+                        </button>
+                    </div>
+                    <div class="space-y-3" id="findings-list">
+                        ${itemsHtml}
+                    </div>
+                `;
+            }
+
+            lucide.createIcons();
+        }
+
+        function moveToQuarantine(id) {
+            const idx = activeFindings.findIndex(f => f.id === id);
+            if (idx === -1) return;
+            const item = activeFindings.splice(idx, 1)[0];
+            quarantineItems.unshift({ ...item, quarantinedAt: new Date().toLocaleString('de-DE') });
+            localStorage.setItem('guardscan_quarantine', JSON.stringify(quarantineItems));
+
+            const card = document.getElementById(`finding-card-${id}`);
+            if (card) card.remove();
+
+            updateQuarantineUI();
+            updateDashboardHero(activeFindings.length);
+            showToast(`"${item.name}" wurde in die Quarantäne verschoben.`, 'success');
+
+            if (activeFindings.length === 0) {
+                renderResultsPanel(parseInt(document.getElementById('stat-scanned').textContent.replace(/\D/g, '')) || 0, document.getElementById('stat-duration').textContent, []);
+            }
+        }
+
+        function quarantineAll() {
+            const copy = [...activeFindings];
+            copy.forEach(item => moveToQuarantine(item.id));
+        }
+
+        function ignoreFinding(id) {
+            const idx = activeFindings.findIndex(f => f.id === id);
+            if (idx !== -1) activeFindings.splice(idx, 1);
+            const card = document.getElementById(`finding-card-${id}`);
+            if (card) card.remove();
+            updateDashboardHero(activeFindings.length);
+            showToast('Element wurde ignoriert.', 'info');
+        }
+
+        // ======================== QUARANTÄNE VERWALTUNG ========================
+        function updateQuarantineUI() {
+            const count = quarantineItems.length;
+            const badge = document.getElementById('quarantine-badge');
+            const badgeMob = document.getElementById('quarantine-badge-mob');
+            const clearBtn = document.getElementById('btn-clear-quarantine');
+
+            if (count > 0) {
+                badge.textContent = count;
+                badgeMob.textContent = count;
+                badge.classList.remove('hidden');
+                badgeMob.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+                badgeMob.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+            }
+
+            const list = document.getElementById('quarantine-list');
+            if (count === 0) {
+                list.innerHTML = `
+                    <div class="text-center py-12 text-slate-400">
+                        <i data-lucide="shield-check" class="w-12 h-12 mx-auto text-cyber-accent/60 mb-3"></i>
+                        <p class="font-semibold text-white">Quarantäne ist leer</p>
+                        <p class="text-xs mt-1">Es befinden sich aktuell keine isolierten Dateien oder Bedrohungen in der Quarantäne.</p>
+                    </div>
+                `;
+            } else {
+                list.innerHTML = quarantineItems.map(item => `
+                    <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="px-2 py-0.5 rounded bg-red-500/20 text-cyber-danger text-[10px] font-bold uppercase">${item.risk}</span>
+                                <span class="text-[11px] text-slate-500">Isoliert: ${item.quarantinedAt}</span>
+                            </div>
+                            <h4 class="font-bold text-white text-sm">${item.name}</h4>
+                            <p class="text-xs font-mono text-slate-400 truncate">${item.path}</p>
+                        </div>
+                        <button onclick="deleteFromQuarantine('${item.id}')" class="px-3.5 py-2 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-cyber-danger text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Löschen
+                        </button>
+                    </div>
+                `).join('');
+            }
+            lucide.createIcons();
+        }
+
+        function deleteFromQuarantine(id) {
+            quarantineItems = quarantineItems.filter(i => i.id !== id);
+            localStorage.setItem('guardscan_quarantine', JSON.stringify(quarantineItems));
+            updateQuarantineUI();
+            showToast('Element endgültig aus der Quarantäne entfernt.', 'success');
+        }
+
+        function clearAllQuarantine() {
+            quarantineItems = [];
+            localStorage.setItem('guardscan_quarantine', JSON.stringify(quarantineItems));
+            updateQuarantineUI();
+            showToast('Quarantäne wurde vollständig geleert.', 'success');
+        }
+
+        // ======================== VERLAUF ========================
+        function renderHistory() {
+            const tbody = document.getElementById('history-tbody');
+            if (scanHistory.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500 text-xs">Noch keine Scans im Verlauf vorhanden.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = scanHistory.map(row => `
+                <tr class="hover:bg-slate-900/50 transition">
+                    <td class="py-3 px-4 text-slate-300 text-xs sm:text-sm whitespace-nowrap">${row.date}</td>
+                    <td class="py-3 px-4 text-white font-medium text-xs sm:text-sm">${row.mode}</td>
+                    <td class="py-3 px-4 font-mono text-slate-300 text-xs sm:text-sm">${Number(row.objects).toLocaleString('de-DE')}</td>
+                    <td class="py-3 px-4 font-mono text-slate-400 text-xs sm:text-sm">${row.duration}</td>
+                    <td class="py-3 px-4">
+                        ${row.threats > 0
+                            ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-500/15 text-cyber-danger text-xs font-semibold border border-red-500/30">${row.threats} Fund(e)</span>`
+                            : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-cyber-accent text-xs font-semibold border border-emerald-500/30">Sicher</span>`
+                        }
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function clearHistory() {
+            scanHistory = [];
+            localStorage.setItem('guardscan_history', JSON.stringify(scanHistory));
+            renderHistory();
+            showToast('Scan-Verlauf wurde geleert.', 'info');
+        }
+
+        // ======================== DASHBOARD STATUS-UPDATE ========================
+        function updateDashboardHero(threatCount) {
+            const card = document.getElementById('hero-status-card');
+            const title = document.getElementById('hero-title');
+            const subtitle = document.getElementById('hero-subtitle');
+            const iconBg = document.getElementById('hero-icon-bg');
+            const icon = document.getElementById('hero-icon');
+            const radar = document.getElementById('hero-radar');
+            const pill = document.getElementById('header-status-pill');
+
+            if (threatCount > 0) {
+                card.className = 'glass-card rounded-2xl p-6 sm:p-8 glow-red transition-all duration-500 relative overflow-hidden';
+                title.textContent = `Achtung: ${threatCount} Fund(e) offen`;
+                subtitle.textContent = 'Es wurden Auffälligkeiten erkannt. Bitte wechseln Sie zum Scanner-Tab, um die Elemente zu prüfen oder in Quarantäne zu verschieben.';
+                iconBg.className = 'relative w-20 h-20 rounded-full bg-red-500/15 border border-cyber-danger/50 flex items-center justify-center';
+                icon.setAttribute('data-lucide', 'shield-alert');
+                icon.className = 'w-10 h-10 text-cyber-danger';
+                radar.className = 'absolute inset-1 rounded-full border border-cyber-danger/40 radar-sweep-danger animate-radar';
+                pill.className = 'hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-500/15 border border-red-500/30 text-cyber-danger text-xs font-medium';
+                pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-cyber-danger animate-pulse"></span><span>${threatCount} Warnung(en)</span>`;
+            } else {
+                card.className = 'glass-card rounded-2xl p-6 sm:p-8 glow-green transition-all duration-500 relative overflow-hidden';
+                title.textContent = 'Systemstatus: Geschützt';
+                subtitle.textContent = 'Keine aktiven Bedrohungen in der letzten Prüfung erkannt. Starten Sie einen Schnellscan oder prüfen Sie einzelne Dateien lokal auf SHA-256-Signaturen.';
+                iconBg.className = 'relative w-20 h-20 rounded-full bg-emerald-500/15 border border-cyber-accent/50 flex items-center justify-center';
+                icon.setAttribute('data-lucide', 'shield-check');
+                icon.className = 'w-10 h-10 text-cyber-accent';
+                radar.className = 'absolute inset-1 rounded-full border border-cyber-accent/40 radar-sweep animate-radar';
+                pill.className = 'hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-cyber-accent text-xs font-medium';
+                pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-cyber-accent animate-pulse"></span><span>Schutz bereit</span>`;
+            }
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
